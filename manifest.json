@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "クックパッド 自動スクロール料理アシスタント",
+  "version": "1.0.9",
+  "description": "クックパッドのレシピページで材料を固定表示し、手順を縦に並べて作業時間に応じた可変速度で自動スクロールします。",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://cookpad.com/jp*"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

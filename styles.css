@@ -1,0 +1,689 @@
+/* =========================================================
+ * クックパッド 自動スクロール料理アシスタント
+ * - 記事本文のテキストやDOM構造は変更せず、クラス付与による
+ *   レイアウト調整とCSS変数のみで動作する
+ * - html.cp-cook-mode の有無で何度でも元の配置に戻せる
+ * ========================================================= */
+
+:root {
+  --cp-header-offset: 64px;
+  --cp-ing-width: 300px;
+  --cp-ing-height: 220px;
+  --cp-side-gap: 20px;
+  --cp-top-gap: 14px;
+  --cp-step-img-max-h: 96px;
+  --cp-step-img-max-w: 136px;
+  --cp-step-multi-img-max-h: 72px;
+  --cp-step-multi-img-max-w: 100px;
+  --cp-accent: #ff9933;
+  --cp-accent-dark: #e67300;
+  --cp-accent-soft: #fff4e8;
+}
+
+/* ---------------------------------------------------------
+ * 0. プレミアムサービスの勧誘バナー・ポップアップを非表示
+ *    （記事本文やレシピカード上のバッジは残す）
+ * --------------------------------------------------------- */
+/* 画面下部の固定プレミアム勧誘バー／インライン勧誘枠 */
+div.sticky.bottom-0:has(a[href*="/jp/premium"][href*="paywall_via"]),
+div.col-span-2:has(> .bg-cookpad-premium-attention-background a[href*="/jp/premium"][href*="paywall_via"]),
+.bg-cookpad-premium-attention-background:has(a[href*="/jp/premium"][href*="paywall_via"]),
+/* ページ内のPayPay支払い／プレミアム登録バナー */
+div:has(> a[href*="/jp/premium"][href*="via=paypay_signup_banner"]),
+div[data-dom-event-logger-params-value*="search_top_banner"]:has(a[href*="/jp/premium"]),
+div:has(> a.block[href*="/jp/premium"][href*="paywall_via"]),
+/* プレミアムレシピ説明ポップアップ（モーダル） */
+[data-premium-recipe-explanation-target="modal"] {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------
+ * 1. position: fixed を妨げる祖先要素のスタッキング解除
+ * --------------------------------------------------------- */
+html.cp-cook-mode .cp-cook-ancestor {
+  transform: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  perspective: none !important;
+  contain: none !important;
+  will-change: auto !important;
+}
+
+/* ---------------------------------------------------------
+ * 2. デスクトップ／タブレット横向き (>= 768px)
+ *    左側に材料を固定、右側に手順を1から順に縦並び表示
+ * --------------------------------------------------------- */
+@media (min-width: 768px) {
+  html.cp-cook-mode #sidebar-navigation {
+    display: none !important;
+  }
+
+  html.cp-cook-mode .cp-cook-page-shift {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    grid-column: 1 / -1 !important;
+  }
+
+  html.cp-cook-mode .cp-cook-ingredients-fixed {
+    position: fixed !important;
+    top: calc(var(--cp-header-offset) + var(--cp-top-gap)) !important;
+    left: var(--cp-side-gap) !important;
+    width: var(--cp-ing-width) !important;
+    max-height: calc(100vh - var(--cp-header-offset) - var(--cp-top-gap) - 240px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    z-index: 45 !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    background-color: #ffffff !important;
+    border: 1px solid #f0e4d6 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08) !important;
+    box-sizing: border-box !important;
+    overscroll-behavior: contain;
+  }
+
+  html.cp-cook-mode .cp-cook-steps-container {
+    margin-left: calc(var(--cp-ing-width) + var(--cp-side-gap) * 2) !important;
+    margin-right: var(--cp-side-gap) !important;
+    width: calc(100vw - var(--cp-ing-width) - var(--cp-side-gap) * 3 - 20px) !important;
+    max-width: 780px !important;
+    box-sizing: border-box !important;
+    padding-bottom: 55vh !important;
+    grid-column: 1 / -1 !important;
+  }
+}
+
+/* ---------------------------------------------------------
+ * 3. スマートフォン／狭い画面 (< 768px)
+ *    上部に材料を固定、その下に手順を1から順に縦並び表示
+ * --------------------------------------------------------- */
+@media (max-width: 767.98px) {
+  html.cp-cook-mode .cp-cook-ingredients-fixed {
+    position: fixed !important;
+    top: calc(var(--cp-header-offset) + 6px) !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-height: 28vh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    z-index: 45 !important;
+    margin: 0 !important;
+    padding: 10px 12px !important;
+    background-color: #ffffff !important;
+    border: 1px solid #f0e4d6 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1) !important;
+    box-sizing: border-box !important;
+    font-size: 0.92rem !important;
+    overscroll-behavior: contain;
+  }
+
+  html.cp-cook-mode .cp-cook-steps-container {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding-top: calc(var(--cp-ing-height) + 18px) !important;
+    padding-bottom: 55vh !important;
+  }
+}
+
+/* ---------------------------------------------------------
+ * 4. 手順を1から順に縦1列へ整理（本文は変更しない）
+ * --------------------------------------------------------- */
+html.cp-cook-mode .cp-cook-steps-list {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  grid-template-columns: none !important;
+  gap: 16px !important;
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html.cp-cook-mode .cp-cook-step-item {
+  display: block !important;
+  float: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  grid-column: 1 / -1 !important;
+  box-sizing: border-box !important;
+  padding: 14px 16px !important;
+  background-color: #ffffff !important;
+  border: 2px solid #f2ede6 !important;
+  border-radius: 12px !important;
+  transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+html.cp-cook-mode .cp-cook-step-item.cp-cook-step-cooldown {
+  border-color: #38bdf8 !important;
+  background-color: #f0f9ff !important;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.18) !important;
+}
+
+html.cp-cook-mode .cp-cook-step-item.cp-cook-step-active {
+  border-color: var(--cp-accent) !important;
+  background-color: var(--cp-accent-soft) !important;
+  box-shadow: 0 4px 14px rgba(255, 153, 51, 0.2) !important;
+}
+
+/* ---------------------------------------------------------
+ * 4.5 手順画像のコンパクト調整（1画面に収まる手順数を最大化）
+ * --------------------------------------------------------- */
+html.cp-cook-mode .cp-cook-steps-list.cp-cook-has-images {
+  gap: 10px !important;
+}
+
+html.cp-cook-mode .cp-cook-step-item.cp-cook-step-has-image {
+  padding: 10px 14px !important;
+}
+
+html.cp-cook-mode .cp-cook-step-media-layout {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+html.cp-cook-mode .cp-cook-step-media-layout.cp-cook-step-media-layout-multi {
+  flex-wrap: wrap !important;
+}
+
+html.cp-cook-mode .cp-cook-step-num-col {
+  flex: 0 0 auto !important;
+}
+
+html.cp-cook-mode .cp-cook-step-text-col {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+html.cp-cook-mode .cp-cook-step-media-wrap {
+  position: relative !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  padding: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin: 0 !important;
+  float: none !important;
+  flex: 0 0 auto !important;
+}
+
+html.cp-cook-mode .cp-cook-step-media-root {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  max-width: 36% !important;
+  margin: 0 !important;
+}
+
+html.cp-cook-mode .cp-cook-step-media-root.cp-cook-step-multi-media {
+  max-width: 48% !important;
+  gap: 4px !important;
+}
+
+html.cp-cook-mode .cp-cook-step-img {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: min(var(--cp-step-img-max-w), 100%) !important;
+  max-height: var(--cp-step-img-max-h) !important;
+  object-fit: contain !important;
+  border-radius: 6px !important;
+  margin: 0 !important;
+}
+
+html.cp-cook-mode .cp-cook-step-img.cp-cook-step-img-multi {
+  max-width: min(var(--cp-step-multi-img-max-w), 100%) !important;
+  max-height: var(--cp-step-multi-img-max-h) !important;
+}
+
+@media (max-width: 767.98px) {
+  html.cp-cook-mode .cp-cook-steps-list.cp-cook-has-images {
+    gap: 8px !important;
+  }
+
+  html.cp-cook-mode .cp-cook-step-item.cp-cook-step-has-image {
+    padding: 8px 10px !important;
+  }
+
+  html.cp-cook-mode .cp-cook-step-media-layout {
+    gap: 8px !important;
+  }
+
+  html.cp-cook-mode .cp-cook-step-media-root {
+    max-width: 38% !important;
+  }
+
+  html.cp-cook-mode .cp-cook-step-media-root.cp-cook-step-multi-media {
+    max-width: 48% !important;
+  }
+}
+
+/* 最初にまとめて表示する下ごしらえカード（調理中のみ表示） */
+html.cp-cook-mode #cp-cook-prep-card {
+  margin-bottom: 18px !important;
+  background-color: #f8fafc !important;
+  border: 2px dashed #94a3b8 !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+}
+
+html.cp-cook-mode #cp-cook-prep-card.cp-cook-step-cooldown {
+  border-style: solid !important;
+  border-color: #38bdf8 !important;
+  background-color: #f0f9ff !important;
+}
+
+html.cp-cook-mode #cp-cook-prep-card.cp-cook-step-active {
+  border-style: solid !important;
+  border-color: var(--cp-accent) !important;
+  background-color: var(--cp-accent-soft) !important;
+}
+
+.cp-cook-prep-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.cp-cook-prep-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.cp-cook-prep-subtitle {
+  margin: 0;
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.cp-cook-prep-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-cook-prep-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #1f2937;
+}
+
+.cp-cook-prep-tag {
+  flex-shrink: 0;
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.cp-cook-prep-tag--from-step {
+  background-color: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+}
+
+.cp-cook-prep-tag--inferred {
+  background-color: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+/* ---------------------------------------------------------
+ * 5. 操作ドック（通常時：レシピ下の空白 / 実行中：左下に固定表示）
+ * --------------------------------------------------------- */
+#cp-cook-dock {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  margin: 24px auto;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+}
+
+/* 自動スクロール実行中のみ、いつでも停止・確認できるよう左下へ固定 */
+html.cp-cook-mode #cp-cook-dock {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 2147483647;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+#cp-cook-dock[hidden] {
+  display: none !important;
+}
+
+html.cp-cook-mode #cp-cook-dock > * {
+  pointer-events: auto;
+}
+
+#cp-cook-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 260px;
+  max-width: min(330px, calc(100vw - 24px));
+  padding: 12px 14px;
+  background-color: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(6px);
+  border: 1px solid #ecdcc8;
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
+  color: #333333;
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+#cp-cook-status[hidden] {
+  display: none !important;
+}
+
+.cp-cook-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#cp-cook-status.is-cooldown {
+  border-color: #bae6fd;
+}
+
+.cp-cook-step-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--cp-accent-dark);
+  white-space: nowrap;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-step-label {
+  color: #0369a1;
+}
+
+.cp-cook-phase-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  background-color: var(--cp-accent);
+  color: #ffffff;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-phase-badge {
+  background-color: #0284c7;
+}
+
+.cp-cook-timer-label {
+  color: #666666;
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-cook-clocks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cp-cook-clock-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background-color: var(--cp-accent-soft);
+  border: 1px solid #f4ddc0;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-clock-box {
+  background-color: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.cp-cook-clock-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #7c5832;
+  letter-spacing: 0.02em;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-clock-title {
+  color: #0369a1;
+}
+
+.cp-cook-clock-value {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--cp-accent-dark);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-clock-value {
+  color: #0284c7;
+}
+
+.cp-cook-clock-box--elapsed .cp-cook-clock-value {
+  color: #4a3b2c;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-clock-box--elapsed .cp-cook-clock-value {
+  color: #334155;
+}
+
+.cp-cook-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: #f3e8da;
+  overflow: hidden;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-progress-track {
+  background-color: #e0f2fe;
+}
+
+.cp-cook-progress-fill {
+  height: 100%;
+  width: 0%;
+  background-color: var(--cp-accent);
+  border-radius: 9999px;
+  transition: width 0.15s linear, background-color 0.2s ease;
+}
+
+#cp-cook-status.is-cooldown .cp-cook-progress-fill {
+  background-color: #0ea5e9;
+}
+
+.cp-cook-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cp-cook-sub-btn {
+  padding: 4px 10px;
+  border: 1px solid #d9cbb8;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  color: #4a3b2c;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cp-cook-sub-btn:hover:not(:disabled) {
+  background-color: var(--cp-accent-soft);
+  border-color: var(--cp-accent);
+}
+
+.cp-cook-sub-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#cp-cook-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 18px;
+  border: 1px solid var(--cp-accent-dark);
+  border-radius: 9999px;
+  background-color: var(--cp-accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(230, 115, 0, 0.32);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#cp-cook-toggle-btn:hover {
+  background-color: var(--cp-accent-dark);
+  box-shadow: 0 6px 20px rgba(230, 115, 0, 0.4);
+  transform: translateY(-1px);
+}
+
+#cp-cook-toggle-btn:active {
+  transform: translateY(0);
+}
+
+#cp-cook-toggle-btn:focus-visible,
+.cp-cook-sub-btn:focus-visible {
+  outline: 2px solid var(--cp-accent-dark);
+  outline-offset: 2px;
+}
+
+#cp-cook-toggle-btn[aria-pressed="true"] {
+  background-color: #ffffff;
+  color: var(--cp-accent-dark);
+  border-color: var(--cp-accent-dark);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+
+#cp-cook-toggle-btn[aria-pressed="true"]:hover {
+  background-color: var(--cp-accent-soft);
+}
+
+.cp-cook-toggle-icon {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.cp-cook-toggle-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* モバイルではボタンとステータスをややコンパクトに */
+@media (max-width: 767.98px) {
+  #cp-cook-dock {
+    margin: 18px auto;
+    padding: 6px 8px;
+  }
+
+  html.cp-cook-mode #cp-cook-dock {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    margin: 0;
+    padding: 0;
+  }
+
+  #cp-cook-toggle-btn {
+    padding: 9px 14px;
+    font-size: 12px;
+  }
+
+  #cp-cook-status {
+    min-width: 230px;
+    padding: 10px 12px;
+    font-size: 11px;
+  }
+
+  .cp-cook-clock-value {
+    font-size: 17px;
+  }
+}
+
+/* 印刷時はUIを非表示 */
+@media print {
+  #cp-cook-dock {
+    display: none !important;
+  }
+}
